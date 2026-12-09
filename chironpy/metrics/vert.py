@@ -22,6 +22,13 @@ def elevation_gain(elevations):
     )
 
 
+def _contiguous_runs(valid):
+    """Return ``(start, stop)`` slice bounds of each run of True in ``valid``."""
+    padded = np.concatenate(([False], np.asarray(valid, dtype=bool), [False]))
+    edges = np.flatnonzero(np.diff(padded.astype(np.int8)))
+    return list(zip(edges[0::2], edges[1::2]))
+
+
 def elevation_smooth_time(elevations, sample_len=1, window_len=21, polyorder=2):
     """Smooths noisy elevation time series.
 
@@ -54,16 +61,31 @@ def elevation_smooth_time(elevations, sample_len=1, window_len=21, polyorder=2):
       polyorder: An integer describing the order of the polynomial used
                  in the SG filter, must be less than window_len.
 
+    NaN elevations (e.g. the gap rows ``WorkoutData.merge_many`` keeps
+    between recordings) are allowed. Each contiguous run of non-NaN values
+    is smoothed independently and the NaNs are left in place: elevation is
+    never filled or interpolated across a gap, and a gap never spreads into
+    the neighbouring smoothed values. Input without NaNs is smoothed exactly
+    as a single series.
+
     TODO(aschroeder) ? Combine a binomial filter with existing SG filter
                        and test effects on algorithm performance.
     """
-    # times = np.arange(0, len(elevations))
-    #
-    # if isinstance(times[0], datetime.timedelta):
-    #  times = [time.total_seconds() for time in times]
-    # else:
-    #  times = list(time)
+    elev_array = np.asarray(elevations, dtype=float)
+    valid = ~np.isnan(elev_array)
+    if valid.all():
+        return _elevation_smooth_time_run(elevations, window_len, polyorder)
 
+    smooth = np.full(elev_array.shape, np.nan)
+    for start, stop in _contiguous_runs(valid):
+        smooth[start:stop] = _elevation_smooth_time_run(
+            elev_array[start:stop], window_len, polyorder
+        )
+    return smooth
+
+
+def _elevation_smooth_time_run(elevations, window_len, polyorder):
+    """Savitzky-Golay smooth one NaN-free elevation series."""
     # Pass downsampled data through a Savitzky-Golay filter (attenuating
     # high-frequency noise).
     # TODO (aschroeder): Add a second, binomial filter?
@@ -165,6 +187,11 @@ def grade_smooth_time(distances, elevations):
     This method assumes elevation values are evenly sampled with respect
     to time.
 
+    NaN elevations are allowed: grade is NaN exactly where elevation is
+    NaN. Each contiguous run of non-NaN elevation is smoothed on its own
+    (see ``elevation_smooth_time``), and the first sample of each run has a
+    grade of 0, as the first sample of the whole series always has.
+
     Args:
       distances: Array-like object of cumulative distances sampled at each
                  second along a path.
@@ -177,9 +204,11 @@ def grade_smooth_time(distances, elevations):
 
     grade = elevations_smooth.diff() / distances.diff()
 
-    # Clean up spots with NaNs from dividing by zero distance.
-    # This assumes the distances and elevations arrays have no NaNs.
-    grade.fillna(0, inplace=True)
+    # Clean up spots with NaNs from dividing by zero distance, and the
+    # first sample of each run of elevation (whose diff has no predecessor).
+    # Only within runs: where elevation is missing, grade stays NaN.
+    has_elevation = elevations.notna()
+    grade[has_elevation] = grade[has_elevation].fillna(0)
 
     return np.array(grade)
 

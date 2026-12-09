@@ -1,6 +1,6 @@
 [project]
 name = "chironpy"
-version = "0.30.2"
+version = "0.30.3"
 description = "Workout analysis"
 license = { text = "MIT" }
 authors = [{ name = "Clive Gross", email = "clive@chironapp.com" }]

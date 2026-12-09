@@ -17,6 +17,12 @@ Types of changes:
 
 ## [Unreleased]
 
+## [0.30.3] - 2026-12-09
+
+### Fixed
+
+- Fixed `WorkoutData.resample()` raising `ValueError: array must not contain infs or NaNs` for a `merge_many()` result whose first or last recording is shorter than the elevation-smoothing window (21 samples: about 210 s at `"10s"`, 21 s at 1 Hz). `merge_many()` keeps the gap between recordings as rows with NaN elevation, and the Savitzky-Golay filter behind `grade` rejected NaNs at the edges of the series and smeared them across a 21-sample window in its interior. `elevation_smooth_time()` and `grade_smooth_time()` now accept NaN elevation: each contiguous run of non-NaN elevation is smoothed on its own, and `grade` is NaN exactly where `elevation` is NaN. Elevation is never filled or interpolated across a gap. Input without NaNs gives bit-for-bit the same output as before.
+
 ## [0.30.2] - 2026-09-23
 
 ### Fixed

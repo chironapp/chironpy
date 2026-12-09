@@ -3,6 +3,7 @@ three-part Strava session example files, mirroring the steps in
 lab/merge_workouts.ipynb.
 """
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -198,3 +199,55 @@ def test_distance_continuous_at_overlap_boundary(workout_a, workout_b):
         "distance in merged workout jumped at the overlap boundary — "
         "expected it to equal workout_a's distance at that timestamp"
     )
+
+
+def _recording(start, n, d0):
+    idx = pd.date_range(start, periods=n, freq="1s", tz="UTC")
+    return WorkoutData.from_raw(
+        pd.DataFrame(
+            {
+                "distance": d0 + np.arange(n) * 2.7,
+                "elevation": 20 + np.sin(np.arange(n) / 50),
+                "heartrate": 140.0,
+                "speed": 2.7,
+            },
+            index=idx,
+        )
+    )
+
+
+@pytest.mark.parametrize("first_len", [165, 400])
+@pytest.mark.parametrize("freq", ["1s", "10s"])
+def test_resample_merged_with_gap_grade_nan_only_where_elevation_nan(first_len, freq):
+    # The gap merge_many keeps between recordings has NaN elevation. The
+    # grade recomputed by resample must not raise on a short first recording
+    # (the SG filter's edge fit rejects NaNs) and must stay NaN only in the
+    # gap rather than spreading into the neighbouring samples.
+    merged = WorkoutData.merge_many(
+        [
+            _recording("2026-12-07 20:54:41", first_len, 0),
+            _recording("2026-12-07 21:07:21", 1200, 500),
+        ]
+    )
+    resampled = merged.resample(freq)
+
+    assert resampled["elevation"].isna().any()
+    pd.testing.assert_series_equal(
+        resampled["grade"].isna(), resampled["elevation"].isna(), check_names=False
+    )
+
+
+def test_merged_short_recording_at_1hz_grade_nan_only_in_gap():
+    merged = WorkoutData.merge_many(
+        [
+            _recording("2026-12-07 20:54:41", 10, 0),
+            _recording("2026-12-07 21:00:00", 300, 500),
+            _recording("2026-12-07 21:10:00", 15, 2000),
+        ]
+    )
+    merged = merged.drop(columns=["grade"])
+    result = WorkoutData.from_raw(merged, resample=False, interpolate=False)
+    pd.testing.assert_series_equal(
+        result["grade"].isna(), result["elevation"].isna(), check_names=False
+    )
+    assert result["elevation"].isna().any()
