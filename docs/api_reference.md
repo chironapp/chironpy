@@ -189,7 +189,7 @@ Return a new `WorkoutData` resampled to the given frequency using semantic per-c
 - GPS coordinates (`latitude`, `longitude`) use `mean`
 - `is_moving` uses `any`
 
-After aggregation, `grade` is recalculated from the resampled `distance` and `elevation` series.
+After aggregation, `grade` is recalculated from the resampled `distance` and `elevation` series. Elevation is smoothed separately within each contiguous run of non-NaN values, so `grade` is NaN exactly where the resampled `elevation` is NaN (for example the empty buckets in the gap `merge_many` keeps between recordings) and nowhere else.
 
 | Parameter     | Type   | Default | Description                                         |
 | ------------- | ------ | ------- | --------------------------------------------------- |
@@ -320,7 +320,7 @@ These columns are part of the chironpy schema. `standard_columns` returns those 
 | `elevation`              | `float` | metres  | Normalised from `enhanced_altitude`, `altitude`.                                                                      |
 | `latitude` / `longitude` | `float` | degrees | GPS coordinates.                                                                                                      |
 | `temperature`            | `float` | °C      | Normalised from `temp`.                                                                                               |
-| `grade`                  | `float` | —       | Smoothed gradient, computed from `distance` and `elevation` if not present in source. Normalised from `grade_smooth`. |
+| `grade`                  | `float` | —       | Smoothed gradient, computed from `distance` and `elevation` if not present in source; NaN where `elevation` is NaN. Normalised from `grade_smooth`. |
 | `is_moving`              | `bool`  | —       | `True` when `speed > 0.5 m/s`. Added automatically by `from_raw`.                                                     |
 
 ---
